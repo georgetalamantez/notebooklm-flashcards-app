@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NotebookLM Auto Flashcard Engine</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap');
+        
+        :root {
+            --bg-color: #0f172a;
+            --text-color: #f8fafc;
+            --primary: #8b5cf6;
+            --secondary: #3b82f6;
+            --accent: #10b981;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-color);
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(139, 92, 246, 0.25) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.25) 0px, transparent 50%);
+            background-attachment: fixed;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 900px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 40px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transition: transform 0.3s ease;
+        }
+
+        .container:hover {
+            transform: translateY(-5px);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-align: center;
+        }
+
+        p.subtitle {
+            text-align: center;
+            color: #94a3b8;
+            margin-bottom: 30px;
+            font-weight: 300;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        label {
+            font-size: 0.9rem;
+            color: #cbd5e1;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 15px 20px;
+            font-size: 1rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: rgba(15, 23, 42, 0.5);
+            color: white;
+            outline: none;
+            transition: all 0.3s ease;
+            font-family: 'Outfit', sans-serif;
+        }
+
+        input[type="text"]:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.3);
+        }
+
+        button {
+            width: 100%;
+            padding: 16px;
+            border-radius: 12px;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: 600;
+            font-family: 'Outfit', sans-serif;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(59, 130, 246, 0.6);
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        button:disabled {
+            background: #475569;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+
+        .terminal {
+            background: #020617;
+            border-radius: 12px;
+            padding: 20px;
+            height: 400px;
+            overflow-y: auto;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.9rem;
+            color: #a5b4fc;
+            border: 1px solid var(--glass-border);
+            margin-top: 20px;
+            display: none;
+        }
+
+        .terminal p {
+            margin-bottom: 6px;
+            line-height: 1.5;
+            word-wrap: break-word;
+        }
+
+        .terminal .log-success { color: var(--accent); }
+        .terminal .log-error { color: #f43f5e; }
+        .terminal .log-title { color: #e2e8f0; font-weight: bold; margin-top: 15px; }
+        .terminal .log-debug { color: #64748b; font-size: 0.85em; padding-left: 15px; border-left: 2px solid #334155; }
+        
+        .spinner {
+            display: none;
+            width: 24px;
+            height: 24px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: white;
+            animation: spin 1s ease-in-out infinite;
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        @keyframes spin {
+            to { transform: translateY(-50%) rotate(360deg); }
+        }
+
+        /* Custom Scrollbar for Terminal */
+        .terminal::-webkit-scrollbar {
+            width: 8px;
+        }
+        .terminal::-webkit-scrollbar-track {
+            background: #020617;
+            border-radius: 12px;
+        }
+        .terminal::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>NotebookLM Auto Engine</h1>
+    <p class="subtitle">Bulk generate flashcards for an entire PDF folder</p>
+
+    <div id="authSection" style="margin-bottom: 25px; padding: 15px; background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); border-radius: 12px; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+        <p style="font-size: 0.9rem; text-align: center; color: #cbd5e1;">Session expired? Re-authenticate Google here.</p>
+        <button id="authBtn" style="padding: 10px 20px; font-size: 1rem; width: auto; background: rgba(59, 130, 246, 0.5);">Launch Login</button>
+        <div id="authDialog" style="display: none; align-items: center; flex-direction: column; gap: 10px; margin-top: 10px;">
+            <p style="font-size: 0.85rem; color: #10b981; text-align: center;">Browser opened! Complete login, then click below.</p>
+            <button id="authConfirmBtn" style="padding: 10px 20px; font-size: 1rem; width: auto; background: rgba(16, 185, 129, 0.5);">Confirm Login</button>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <label for="folderPath">Absolute Folder Path containing PDFs</label>
+        <input type="text" id="folderPath" placeholder="e.g. C:\Users\Owner\Documents\my_pdfs">
+        
+        <div style="display: flex; gap: 15px;">
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+                <label for="difficulty" style="font-size: 0.8rem;">Difficulty</label>
+                <select id="difficulty" style="padding: 12px; border-radius: 12px; background: rgba(15, 23, 42, 0.5); border: 1px solid var(--glass-border); color: white; outline: none; font-family: 'Outfit', sans-serif;">
+                    <option value="">Default (Medium)</option>
+                    <option value="easy">Easy</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                </select>
+            </div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+                <label for="quantity" style="font-size: 0.8rem;">Quantity</label>
+                <select id="quantity" style="padding: 12px; border-radius: 12px; background: rgba(15, 23, 42, 0.5); border: 1px solid var(--glass-border); color: white; outline: none; font-family: 'Outfit', sans-serif;">
+                    <option value="">Default (Standard)</option>
+                    <option value="fewer">Fewer</option>
+                    <option value="standard">Standard</option>
+                    <option value="more">More</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <button id="processBtn">
+        Start Batch Processing
+        <div class="spinner" id="spinner"></div>
+    </button>
+
+    <div class="terminal" id="terminal">
+        <p class="log-title">> Ready to initialize sequence</p>
+    </div>
+</div>
+
+<script>
+    const processBtn = document.getElementById('processBtn');
+    const folderPath = document.getElementById('folderPath');
+    const terminal = document.getElementById('terminal');
+    const spinner = document.getElementById('spinner');
+
+    function logToTerminal(message, type = 'normal') {
+        const p = document.createElement('p');
+        
+        if (type === 'debug') {
+            p.textContent = message;
+            p.className = 'log-debug';
+        } else {
+            p.textContent = `> ${message}`;
+            if (type === 'success') p.className = 'log-success';
+            if (type === 'error') p.className = 'log-error';
+            if (type === 'title') p.className = 'log-title';
+        }
+        
+        terminal.appendChild(p);
+        terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    processBtn.addEventListener('click', () => {
+        const pathVal = folderPath.value.trim();
+        const difficulty = document.getElementById('difficulty').value;
+        const quantity = document.getElementById('quantity').value;
+
+        if(!pathVal) {
+            alert('Please enter a folder path.');
+            return;
+        }
+
+        // Reset UI
+        terminal.style.display = 'block';
+        terminal.innerHTML = '';
+        logToTerminal('Initializing batch sequence...', 'title');
+        
+        processBtn.disabled = true;
+        folderPath.disabled = true;
+        document.getElementById('difficulty').disabled = true;
+        document.getElementById('quantity').disabled = true;
+        spinner.style.display = 'block';
+
+        const evtSource = new EventSource(`/api/process?folderPath=${encodeURIComponent(pathVal)}&difficulty=${difficulty}&quantity=${quantity}`);
+
+        evtSource.onmessage = function(event) {
+            try {
+                const data = JSON.parse(event.data);
+                
+                if (data.action === 'log') {
+                    logToTerminal(data.message);
+                } else if (data.action === 'debug') {
+                    logToTerminal(data.message, 'debug');
+                } else if (data.action === 'start_file') {
+                    logToTerminal(`\n--- START: ${data.message} ---`, 'title');
+                } else if (data.action === 'finish_file') {
+                    logToTerminal(data.message, 'success');
+                } else if (data.action === 'complete') {
+                    logToTerminal(`\n--- BATCH COMPLETE ---\n${data.message}`, 'success');
+                    evtSource.close();
+                    processBtn.disabled = false;
+                    folderPath.disabled = false;
+                    document.getElementById('difficulty').disabled = false;
+                    document.getElementById('quantity').disabled = false;
+                    spinner.style.display = 'none';
+                } else if (data.action === 'file_error') {
+                    logToTerminal(`[FILE ERROR] ${data.message}`, 'error');
+                } else if (data.action === 'error') {
+                    logToTerminal(`[FATAL ERROR] ${data.message}`, 'error');
+                    evtSource.close();
+                    processBtn.disabled = false;
+                    folderPath.disabled = false;
+                    document.getElementById('difficulty').disabled = false;
+                    document.getElementById('quantity').disabled = false;
+                    spinner.style.display = 'none';
+                }
+            } catch (err) {
+                console.error("Parse Error: ", err);
+            }
+        };
+
+        evtSource.onerror = function(err) {
+            logToTerminal('[ERROR] Connection to server lost.', 'error');
+            evtSource.close();
+            processBtn.disabled = false;
+            folderPath.disabled = false;
+            document.getElementById('difficulty').disabled = false;
+            document.getElementById('quantity').disabled = false;
+            spinner.style.display = 'none';
+        };
+    });
+
+    const authBtn = document.getElementById('authBtn');
+    const authConfirmBtn = document.getElementById('authConfirmBtn');
+    const authDialog = document.getElementById('authDialog');
+
+    authBtn.addEventListener('click', async () => {
+        authBtn.disabled = true;
+        authBtn.textContent = 'Launching...';
+        try {
+            await fetch('/api/auth/start');
+            authBtn.style.display = 'none';
+            authDialog.style.display = 'flex';
+        } catch (e) {
+            alert('Failed to launch auth.');
+            authBtn.disabled = false;
+            authBtn.textContent = 'Launch Login';
+        }
+    });
+
+    authConfirmBtn.addEventListener('click', async () => {
+        authConfirmBtn.disabled = true;
+        authConfirmBtn.textContent = 'Confirming...';
+        try {
+            const res = await fetch('/api/auth/confirm', { method: 'POST' });
+            const data = await res.json();
+            if (data.success) {
+                authDialog.innerHTML = '<p style="color: #10b981; font-weight: bold;">Authentication Successful!</p>';
+            } else {
+                alert('Confirmation failed: ' + data.message);
+                authConfirmBtn.disabled = false;
+                authConfirmBtn.textContent = 'Confirm Login';
+            }
+        } catch (e) {
+            alert('Confirmation failed.');
+            authConfirmBtn.disabled = false;
+            authConfirmBtn.textContent = 'Confirm Login';
+        }
+    });
+</script>
+
+</body>
+</html>
